@@ -1,4 +1,14 @@
 #!/usr/bin/env node
+// Set Windows console to UTF-8 to prevent mojibake in terminal output
+if (process.platform === 'win32') {
+  try {
+    const { execFileSync } = await import('child_process');
+    execFileSync('chcp.com', ['65001'], { stdio: 'ignore' });
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * gemini-eval.mjs — Gemini-powered Job Offer Evaluator for career-ops
  *
@@ -21,6 +31,8 @@
  *   - gemini-2.0-flash-lite  deprecated 2026-03-31
  *   - gemini-2.5-flash       deprecated 2026-06-17  (current default)
  *   - gemini-2.5-flash-lite  deprecated 2026-07-22
+ *   - gemini-2.5-flash       deprecated 2026-06-17  (current default)
+ *   - gemini-2.5-flash-lite  deprecated 2026-07-22
  * Stable Gemini models follow a 12-month lifecycle from their release date.
  * Source: https://ai.google.dev/gemini-api/docs/models
  *
@@ -32,6 +44,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
+import yaml from 'js-yaml';
 
 // ---------------------------------------------------------------------------
 // Bootstrap: load .env before anything else
@@ -51,7 +64,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
 const PATHS = {
-  // Primary evaluation logic lives in these two mode files
+  // Primary evaluation logic lives in these two mode files (default values)
   shared:      join(ROOT, 'modes', '_shared.md'),
   oferta:      join(ROOT, 'modes', 'oferta.md'),
   // Canonical skill path referenced in Issue #344
@@ -63,6 +76,39 @@ const PATHS = {
   tracker:     join(ROOT, 'data', 'applications.md'),
   trackerAdditions: join(ROOT, 'batch', 'tracker-additions'),
 };
+
+// Determine the localization modes directory and evaluation filename dynamically from config/profile.yml
+let modesDir = 'modes';
+let evalFilename = 'oferta.md';
+
+if (existsSync(PATHS.profileYml)) {
+  try {
+    let yamlContent = readFileSync(PATHS.profileYml, 'utf-8');
+    if (yamlContent.charCodeAt(0) === 0xFEFF) {
+      yamlContent = yamlContent.slice(1);
+    }
+    const profile = yaml.load(yamlContent);
+    if (profile && profile.language && profile.language.modes_dir) {
+      modesDir = profile.language.modes_dir;
+      // Search for the evaluation file name in the custom modes directory
+      const candidateFiles = ['oferta.md', 'angebot.md', 'offre.md', 'kyujin.md', 'is-ilani.md', 'naukri.md'];
+      const dirPath = join(ROOT, modesDir);
+      if (existsSync(dirPath)) {
+        for (const file of candidateFiles) {
+          if (existsSync(join(dirPath, file))) {
+            evalFilename = file;
+            break;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`⚠️   Could not parse config/profile.yml: ${err.message}`);
+  }
+}
+
+PATHS.shared = join(ROOT, modesDir, '_shared.md');
+PATHS.oferta = join(ROOT, modesDir, evalFilename);
 
 // ---------------------------------------------------------------------------
 // CLI argument parsing
@@ -112,7 +158,11 @@ for (let i = 0; i < args.length; i++) {
       console.error(`❌  File not found: ${filePath}`);
       process.exit(1);
     }
-    jdText = readFileSync(filePath, 'utf-8').trim();
+    let content = readFileSync(filePath, 'utf-8');
+    if (content.charCodeAt(0) === 0xFEFF) {
+      content = content.slice(1);
+    }
+    jdText = content.trim();
   } else if (args[i] === '--model' && args[i + 1]) {
     modelName = args[++i];
   } else if (args[i] === '--no-save') {
@@ -150,7 +200,11 @@ function readFile(path, label) {
     console.warn(`⚠️   ${label} not found at: ${path}`);
     return `[${label} not found — skipping]`;
   }
-  return readFileSync(path, 'utf-8').trim();
+  let content = readFileSync(path, 'utf-8');
+  if (content.charCodeAt(0) === 0xFEFF) {
+    content = content.slice(1);
+  }
+  return content.trim();
 }
 
 function nextReportNumber() {
@@ -195,8 +249,10 @@ if (!readdirSync) {
 // ---------------------------------------------------------------------------
 console.log('\n📂  Loading context files...');
 
-const sharedContext  = readFile(PATHS.shared,      'modes/_shared.md');
-const ofertaLogic    = readFile(PATHS.oferta,      'modes/oferta.md');
+const sharedLabel = join(modesDir, '_shared.md').replace(/\\/g, '/');
+const ofertaLabel = join(modesDir, evalFilename).replace(/\\/g, '/');
+const sharedContext  = readFile(PATHS.shared,      sharedLabel);
+const ofertaLogic    = readFile(PATHS.oferta,      ofertaLabel);
 const cvContent      = readFile(PATHS.cv,          'cv.md');
 const profileContent = readFile(PATHS.profile,     'modes/_profile.md');
 const profileYml     = readFile(PATHS.profileYml,  'config/profile.yml');
