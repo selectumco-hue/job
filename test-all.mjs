@@ -1309,6 +1309,74 @@ try {
   fail(`Cold-start trigger test crashed: ${e.message}`);
 }
 
+// ── 20. PATH RESOLUTION LAYER AND OVERRIDES ───────────────────
+
+console.log('\n20. Path resolution layer and overrides');
+
+try {
+  const { getCareerOpsRoot } = await import(pathToFileURL(join(ROOT, 'path-resolver.mjs')).href);
+
+  // 1. Unset env vars should resolve to codebase root (ROOT)
+  const originalRoot = process.env.CAREER_OPS_ROOT;
+  const originalDataDir = process.env.CAREER_OPS_DATA_DIR;
+  delete process.env.CAREER_OPS_ROOT;
+  delete process.env.CAREER_OPS_DATA_DIR;
+
+  try {
+    const defaultRoot = getCareerOpsRoot();
+    if (defaultRoot === ROOT) {
+      pass('getCareerOpsRoot() defaults to codebase root when environment variables are unset');
+    } else {
+      fail(`getCareerOpsRoot() returned ${defaultRoot}, expected ${ROOT}`);
+    }
+
+    // 2. CAREER_OPS_ROOT should override the resolved path
+    const testOverridePath = join(ROOT, 'test-override-path');
+    process.env.CAREER_OPS_ROOT = testOverridePath;
+    const overriddenRoot = getCareerOpsRoot();
+    if (overriddenRoot === testOverridePath) {
+      pass('getCareerOpsRoot() respects process.env.CAREER_OPS_ROOT override');
+    } else {
+      fail(`getCareerOpsRoot() returned ${overriddenRoot}, expected ${testOverridePath}`);
+    }
+    delete process.env.CAREER_OPS_ROOT;
+
+    // 3. CAREER_OPS_DATA_DIR should override the resolved path
+    process.env.CAREER_OPS_DATA_DIR = testOverridePath;
+    const overriddenDataDirRoot = getCareerOpsRoot();
+    if (overriddenDataDirRoot === testOverridePath) {
+      pass('getCareerOpsRoot() respects process.env.CAREER_OPS_DATA_DIR override');
+    } else {
+      fail(`getCareerOpsRoot() returned ${overriddenDataDirRoot}, expected ${testOverridePath}`);
+    }
+  } finally {
+    // Restore original env vars
+    if (originalRoot) process.env.CAREER_OPS_ROOT = originalRoot;
+    else delete process.env.CAREER_OPS_ROOT;
+
+    if (originalDataDir) process.env.CAREER_OPS_DATA_DIR = originalDataDir;
+    else delete process.env.CAREER_OPS_DATA_DIR;
+  }
+
+  // 4. Test doctor.mjs respects target directory or target override when CAREER_OPS_ROOT is set
+  const tempTarget = mkdtempSync(join(ROOT, 'co-temp-target-'));
+  try {
+    process.env.CAREER_OPS_ROOT = tempTarget;
+    const r = JSON.parse(run(NODE, ['doctor.mjs', '--json']) || '{}');
+    if (r.onboardingNeeded === true && r.missing.includes('cv.md')) {
+      pass('doctor.mjs respects CAREER_OPS_ROOT default root check');
+    } else {
+      fail(`doctor.mjs with CAREER_OPS_ROOT override failed: ${JSON.stringify(r)}`);
+    }
+  } finally {
+    delete process.env.CAREER_OPS_ROOT;
+    rmSync(tempTarget, { recursive: true, force: true });
+  }
+
+} catch (e) {
+  fail(`Path resolution layer test crashed: ${e.message}`);
+}
+
 // ── SUMMARY ─────────────────────────────────────────────────────
 
 console.log('\n' + '='.repeat(50));

@@ -20,6 +20,9 @@ There are two layers. Read `DATA_CONTRACT.md` for the full list.
 - `modes/_shared.md`, `modes/oferta.md`, all other modes
 - `CLAUDE.md`, `*.mjs` scripts, `dashboard/*`, `templates/*`, `batch/*`
 
+**Path Resolution Override:**
+The User Layer location can be overridden using the `CAREER_OPS_ROOT` or `CAREER_OPS_DATA_DIR` environment variables. If set, User Layer files are loaded and written relative to that path, while System Layer files remain relative to the repository.
+
 **THE RULE: When the user asks to customize anything (archetypes, narrative, negotiation scripts, proof points, location policy, comp targets), ALWAYS write to `modes/_profile.md` or `config/profile.yml`. NEVER edit `modes/_shared.md` for user-specific content.** This ensures system updates don't overwrite their customizations.
 
 ## Update Check
