@@ -92,6 +92,7 @@ const SYSTEM_PATHS = [
   'liveness-browser.mjs',
   'analyze-patterns.mjs',
   'followup-cadence.mjs',
+  'followup-cadence.test.mjs',
   'gemini-eval.mjs',
   'test-all.mjs',
   'test-salary-filter.mjs',
